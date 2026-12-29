@@ -1,5 +1,7 @@
 # Maverick (ai_core)
 
+目前版本：**v0.1.0**
+
 一個**本地優先**的 AI agent 核心。預設完全跑在本機模型上(透過 [Ollama](https://ollama.com) 的
 `llama`、`gpt-oss`),不依賴任何付費雲端 API;付費的雲端模型是可選的、預設關閉的插件。
 
