@@ -2,7 +2,7 @@
 
 [繁體中文](README.md) | English
 
-Current version: **v0.1.0**
+Current version: **v0.2.0**
 
 A **local-first** AI agent core. By default it runs entirely on local models (`llama` and `gpt-oss` through [Ollama](https://ollama.com)) and depends on no paid cloud API. Paid cloud models are an optional plugin that is off by default.
 
@@ -12,6 +12,7 @@ The goal is a personal agent that remembers you: it keeps memory across sessions
 
 ## Features
 
+- **Context size fitted to your computer**: the first run loads the model to measure it, and uses up to 90% of GPU memory. Set `MAVERICK_NUM_CTX` to choose a size yourself.
 - **Local first, no cloud dependency**: the core only needs Ollama on your machine. Paid cloud adapters are separate and optional.
 - **Pluggable models**: local and cloud models are both just adapters registered in one registry, so switching models does not touch the core.
 - **Persistent memory with full-text search**: a SQLite backend (WAL mode) with FTS5 search across sessions. It handles Chinese through a trigram tokenizer and falls back to substring matching for short terms. A JSON backend is kept as a fallback.

@@ -17,7 +17,7 @@ class MaverickAgent:
     def __init__(self, engine, adapter, toolset=None):
         self.engine = engine
         self.adapter = adapter
-        self.max_iterations = 5  # 避免大腦陷入無限迴圈
+        self.max_iterations = 10  # 避免大腦陷入無限迴圈
         # 目前啟用的工具群組（None = 全部已註冊工具，見 tools/toolsets.py）
         self.toolset = toolset
 
@@ -120,7 +120,7 @@ class MaverickAgent:
                 
             print(f"{Colors.GREY}   ✅ 執行完畢，將結果送回大腦重新思考...{Colors.RESET}\n")
             
-        if iterations >= self.max_iterations:
+        else:  # 迴圈跑完都沒有 break，代表一直沒有得到回答
             print(f"\n{Colors.RED}⚠️ 達到最大思考次數限制 ({self.max_iterations})，強制中斷。{Colors.RESET}")
             final_response = "（系統強制中斷：超過最大思考次數）"
             

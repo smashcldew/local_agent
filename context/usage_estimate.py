@@ -1,4 +1,5 @@
 # context/usage_estimate.py
+import math
 
 class TokenEstimator:
     """
@@ -16,11 +17,11 @@ class TokenEstimator:
 
     def estimate_tokens(self, text: str) -> int:
         """
-        粗略估算 Token 數量。
-        未來若要更精準，可在此引入 tiktoken 模組。
+        粗略估算 Token 數量，寧可稍微高估。
+        中日韓文字和 emoji 一個字算 1 個，英文與程式碼約 3 個字元算 1 個。
         """
-        # 保守估計：1 個字元 = 1 Token
-        return len(text)
+        ascii_count = sum(char.isascii() for char in text)
+        return len(text) - ascii_count + math.ceil(ascii_count / 3)
 
     def calculate_tail_budget(self) -> int:
         """

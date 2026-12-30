@@ -29,7 +29,7 @@ def print_banner():
     ██║ ╚═╝ ██║  ██║  ██║   ╚████╔╝   ███████╗  ██║  ██║  ██║  ╚██████╗  ██║  ██╗  
     ╚═╝     ╚═╝  ╚═╝  ╚═╝    ╚═══╝    ╚══════╝  ╚═╝  ╚═╝  ╚═╝   ╚═════╝  ╚═╝  ╚═╝
 
-                                           AI Core v1.0{Colors.RESET}
+                                           AI Core v0.2.0{Colors.RESET}
 """
     sys.stdout.write(logo)
     # 橫線稍微加長到 60 個字元，配合變寬的 Logo

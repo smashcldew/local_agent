@@ -39,6 +39,8 @@ class MaverickCLI:
     def run(self):
         print_banner()
 
+        print(f"{Colors.GREY}[系統] 上下文大小: {self.active_adapter.get_max_tokens()} tokens。{Colors.RESET}")
+
         # 啟動時請引擎載入記憶
         self.engine.load_context()
         print(f"{Colors.GREY}[系統] 記憶載入完成。目前歷史對話: {len(self.engine.runtime_history)} 筆。{Colors.RESET}")
@@ -115,6 +117,7 @@ class MaverickCLI:
                     self.engine.compressor.llm_adapter = new_adapter
 
                     print(f"{Colors.GREEN}成功切換！Maverick 現在使用 {target_model} 為您服務。{Colors.RESET}")
+                    print(f"{Colors.GREY}[系統] 上下文大小: {new_adapter.get_max_tokens()} tokens。{Colors.RESET}")
                 else:
                     print(f"{Colors.RED}找不到模型 '{target_model}'。請輸入 /models ls 查看可用清單。{Colors.RESET}")
             else:

@@ -293,6 +293,99 @@ try:
 except Exception:
     FAIL.append("cloud 例外:\n" + traceback.format_exc())
 
+# ---- 上下文大小:依電腦測量 ----
+try:
+    from adapters import capacity
+    from context.usage_estimate import TokenEstimator
+    from context import ContextCompressor
+    GB = 1024 ** 3
+
+    # 假的 Ollama:固定用量 13.5 GB,每 token 24 KB,顯示卡放不下的部分會放到一般記憶體
+    def measured(gpu, ram, other=1.0):
+        def fake_load(host, model, num_ctx):
+            total = 13.5 * GB + num_ctx * 24 * 1024
+            return total, min(total, max(gpu - other, 0) * GB)
+        real, capacity._load = capacity._load, fake_load
+        try:
+            return capacity._measure("", "m", 131072, gpu * GB, ram * GB)
+        finally:
+            capacity._load = real
+
+    fits = lambda gpu, n: 13.5 * GB + n * 24 * 1024 <= gpu * 0.9 * GB
+    check("容量: 24GB 顯示卡用滿但不超過 90%", measured(24, 32) == 131072 and fits(24, 131072))
+    n16 = measured(16, 32)
+    check("容量: 16GB 顯示卡不超過 90%", 8192 < n16 < 131072 and fits(16, n16), str(n16))
+    check("容量: 其他程式佔用時會縮小", 8192 <= measured(16, 32, other=2) < n16)
+    check("容量: 顯示卡太小時改用一般記憶體", measured(8, 32) == 32768)
+    check("容量: 沒有顯示卡也能用", measured(0, 32) == 32768)
+    check("容量: 記憶體很小時保留 8192", measured(0, 16) == 8192)
+    os.environ["MAVERICK_NUM_CTX"] = "20480"
+    check("容量: 可用環境變數指定", capacity.detect_num_ctx("", "m") == 20480)
+    del os.environ["MAVERICK_NUM_CTX"]
+    check("容量: 量不到時退回 8192", capacity.detect_num_ctx("", "m") == 8192)
+
+    est = TokenEstimator()
+    check("估算: 中文 1 字 1 token", est.estimate_tokens("今天天氣") == 4)
+    check("估算: 英文不再高估", est.estimate_tokens("a" * 300) == 100)
+
+    class Sized:
+        def __init__(self, size): self.size = size
+        def get_max_tokens(self): return self.size
+        def generate_response(self, messages, tools=None, silent=False): return "摘要", []
+    history = [{"role": "user", "content": "讀檔"}, {"role": "assistant", "content": ""}] + \
+              [{"role": "tool", "content": "x" * 3033}] * 5
+    comp = ContextCompressor(llm_adapter=Sized(8192))
+    check("壓縮: 小容量才需要壓縮", len(comp.compress("", history)[1]) < len(history))
+    comp.llm_adapter = Sized(32768)
+    check("壓縮: 切換模型後使用新容量", comp.compress("", history) == ("", history))
+except Exception:
+    FAIL.append("容量例外:\n" + traceback.format_exc())
+
+# ---- 分段讀檔與思考次數 ----
+try:
+    import re
+    from tools.files_browser import read_local_file, MAX_READ_TOKENS
+    folder = tempfile.mkdtemp()
+    def write(name, text):
+        path = os.path.join(folder, name)
+        with open(path, "w", encoding="utf-8") as f: f.write(text)
+        return path
+
+    long_text = "".join(f"第 {i} 行 value = {i}\n" for i in range(1, 1201))
+    long_file = write("long.txt", long_text)
+    parts, start, biggest = [], 1, 0
+    while start and len(parts) < 50:
+        out = read_local_file(long_file, start)
+        biggest = max(biggest, est.estimate_tokens(out))
+        parts.append(out.split("\n", 1)[1].rsplit("\n[", 1)[0])
+        found = re.search(r"start_line=(\d+)", out)
+        start = int(found.group(1)) if found else None
+    check("讀檔: 分段接起來和原檔相同", len(parts) > 1 and "".join(parts) == long_text, str(len(parts)))
+    check("讀檔: 每段不超過上限", biggest <= MAX_READ_TOKENS + 100, str(biggest))
+    check("讀檔: 短檔案原樣回傳", read_local_file(write("s.txt", "你好\n")) == "你好\n")
+    check("讀檔: 空檔案不出錯", read_local_file(write("e.txt", "")) == "")
+    check("讀檔: 超出行數有提示", "只有 1 行" in read_local_file(write("o.txt", "a\n"), 9))
+    wide = read_local_file(write("w.txt", "x" * 50000 + "\nend\n"))
+    check("讀檔: 單行過長仍可往下讀", "start_line=2" in wide)
+
+    class LastRound:
+        """每輪都呼叫工具，到第 answer_at 輪才回答"""
+        def __init__(self, answer_at): self.answer_at = answer_at; self.step = 0
+        def get_max_tokens(self): return 8192
+        def generate_response(self, messages, tools=None, silent=False):
+            self.step += 1
+            if self.step == self.answer_at: return "最後一輪的回答", []
+            return "", [{"function": {"name": "read_local_file", "arguments": {"file_path": long_file}}}]
+    def run(answer_at):
+        e = ContextEngine(f"r{answer_at}", mm3, ContextCompressor(llm_adapter=None), ContextReferences())
+        a = MaverickAgent(engine=e, adapter=LastRound(answer_at))
+        return a.chat("讀檔"), a.max_iterations
+    limit = run(1)[1]
+    check("agent: 最後一輪答出來不算中斷", run(limit)[0] == "最後一輪的回答")
+    check("agent: 超過次數仍會中斷", "強制中斷" in run(limit + 1)[0])
+except Exception:
+    FAIL.append("分段讀檔例外:\n" + traceback.format_exc())
+
 # ---- 總結 ----
 print(f"\n{'='*50}\n通過 {len(PASS)} / 失敗 {len(FAIL)}\n{'='*50}")
 for p in PASS: print("  ✅", p)

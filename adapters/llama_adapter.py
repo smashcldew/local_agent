@@ -3,6 +3,7 @@ import json
 import requests
 from display import MaverickSpinner, Colors
 from .base_adapter import BaseAdapter
+from .capacity import detect_num_ctx
 from .registry import adapter_registry
 
 class LlamaAdapter(BaseAdapter):
@@ -11,9 +12,12 @@ class LlamaAdapter(BaseAdapter):
     """
     def __init__(self, host="http://localhost:11434"):
         super().__init__(model_name="llama3.1:8b", host=host, temperature=0.9)
-        self.max_tokens = 8192
+        self.host = host
+        self.max_tokens = None  # 第一次使用時才測量，見 capacity.py
 
     def get_max_tokens(self) -> int:
+        if self.max_tokens is None:
+            self.max_tokens = detect_num_ctx(self.host, self.model_name)
         return self.max_tokens
 
     def generate_response(self, messages, tools=None, silent=False):
@@ -22,7 +26,7 @@ class LlamaAdapter(BaseAdapter):
             "model": self.model_name,
             "messages": messages,
             "stream": use_stream,
-            "options": {"temperature": self.temperature, "num_ctx": self.max_tokens}
+            "options": {"temperature": self.temperature, "num_ctx": self.get_max_tokens()}
         }
         if tools:
             payload["tools"] = tools
@@ -32,7 +36,7 @@ class LlamaAdapter(BaseAdapter):
         spinner.start()
 
         try:
-            response = requests.post(self.api_url, json=payload, stream=use_stream, timeout=180)
+            response = requests.post(self.api_url, json=payload, stream=use_stream, timeout=600)
             response.raise_for_status() 
             
             full_response = ""
